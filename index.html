@@ -102,6 +102,8 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
 .msg{margin:12px 0 0;font-size:14px;line-height:1.45;color:var(--rose)}
 .msg:empty{display:none}
 .pad .btn{width:100%;margin-top:18px}
+.gdpr{font-size:13px;line-height:1.45;color:var(--soft);margin:12px 0 0}
+.gdpr a{color:var(--green);font-weight:600}
 @media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}.pad{position:relative;top:0}}
 </style>
 <main class="wrap main">
@@ -131,6 +133,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
       <div class="sig" id="sigUtBox"><canvas id="sigUt" aria-label="Signera med fingret eller musen"></canvas><span class="sighint">Signera med fingret här</span><button type="button" class="sigclr" data-for="ut">Rensa</button></div>
       <p id="msg" class="msg" role="status"></p>
       <button class="btn">Sätt upp kvittot</button>
+      <p class="gdpr">Förbo AB sparar dina uppgifter för nyckelkontroll i 90 dagar efter återlämning. <a href="#integritet">Om dina uppgifter</a></p>
     </form>
 
     <div id="setup" hidden>
@@ -204,6 +207,30 @@ td.t{white-space:nowrap}
   </div>
   <p class="foot">Historik äldre än 90 dagar rensas automatiskt.<button type="button" id="logout">Glöm jobbkoden på den här enheten</button></p>
 </section>
+
+<style>
+.priv{padding-bottom:48px}
+.priv .hbox{max-width:820px}
+.priv h2{margin:0 0 4px;font-size:22px;color:var(--green)}
+.priv dl{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:10px 20px;margin:14px 0 0;font-size:15px}
+.priv dt{font-weight:600}
+.priv dd{margin:0;color:#3e403f}
+@media(max-width:600px){.priv dl{grid-template-columns:minmax(0,1fr);gap:2px}.priv dd{margin-bottom:10px}}
+</style>
+<section class="wrap priv" id="integritet" aria-labelledby="ptitle">
+  <div class="hbox">
+    <h2 id="ptitle">Om dina uppgifter</h2>
+    <dl>
+      <dt>Ansvarig</dt><dd>Förbo AB är personuppgiftsansvarig.</dd>
+      <dt>Frågor</dt><dd>Kontakta Maja Bergström på Förbo AB om du vill veta vad som sparats om dig, rätta något eller få uppgifterna raderade.</dd>
+      <dt>Vad sparas</dt><dd>Ditt namn, företag (om du fyller i det), vilken nyckel, när den togs och lämnades tillbaka, och dina ritade signaturer.</dd>
+      <dt>Varför</dt><dd>För att Förbo AB ska kunna hålla koll på sina nycklar (berättigat intresse).</dd>
+      <dt>Hur länge</dt><dd>90 dagar efter att nyckeln lämnats tillbaka. Därefter raderas uppgifterna automatiskt.</dd>
+      <dt>Var</dt><dd>I en databas i Stockholm. Alla som har jobbkoden kan se vilka nycklar som är ute och historiken.</dd>
+      <dt>Dina rättigheter</dt><dd>Du har rätt att få veta vilka uppgifter som finns om dig, få fel rättade och i vissa fall få dem raderade. Du kan också klaga hos Integritetsskyddsmyndigheten (IMY).</dd>
+    </dl>
+  </div>
+</section>
 </div>
 
 <style>
@@ -228,7 +255,7 @@ body.skyltlage .skylt{display:block}
 <section class="wrap skylt" aria-label="QR-skylt">
   <div class="ctrl noprint">
     <a href="#">Tillbaka till tavlan</a>
-    <label><input type="checkbox" id="medkod" checked> Ta med jobbkoden i QR-koden</label>
+    <label><input type="checkbox" id="medkod"> Ta med jobbkoden i QR-koden</label>
     <button type="button" id="skriv" class="btn">Skriv ut</button>
     <p id="cinfo" class="cinfo"></p>
   </div>
@@ -239,6 +266,7 @@ body.skyltlage .skylt{display:block}
     <div id="qr" class="qr"></div>
     <p class="big">Lämnar du tillbaka? Scanna, tryck på <b>Lämna tillbaka</b> och signera.</p>
     <p id="adr" class="adr"></p>
+    <p class="adr">Förbo AB sparar namn, företag, nyckel, tider och signatur i 90 dagar efter återlämning. Frågor: Maja Bergström.</p>
   </article>
 </section>
 

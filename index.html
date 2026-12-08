@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nyckelkvitton</title>
-<meta name="claude:search" content="A shared key sign-out board for a workplace. Whoever takes a key enters their name, company and which key from any phone, and a receipt card appears for everyone; pressing return takes it down, with undo. Search filters the board and the full history by name, key or company, and a printable QR code sign goes on the key cabinet. Works like a key log book, in a green and cream housing-company style.">
+<meta name="claude:search" content="A shared key sign-out board for a workplace. Whoever takes a key enters their name, company and which key from any phone and signs with a finger, and a receipt card appears for everyone; returning the key asks for a second signature and takes the card down, with undo. Search filters the board and the full history by name, key or company, and a printable QR code sign goes on the key cabinet. Works like a key log book, in a green and cream housing-company style.">
 <script>
 /* ============ FYLL I DESSA TVÅ (Supabase -> Project Settings -> API Keys) ============ */
 window.NK = {
@@ -38,6 +38,15 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
 .field:focus-within{border-color:var(--green);box-shadow:0 0 0 3px var(--mint)}
 .field input{border:0;outline:none;background:transparent;width:100%;font-size:16px;padding:12px 0}
 .field svg{flex:none;width:20px;height:20px;color:var(--soft)}
+.sig{position:relative;background:#fff;border:1.5px dashed #b4bcb8;border-radius:14px;aspect-ratio:5/2;touch-action:none;overflow:hidden}
+.sig.has{border-style:solid;border-color:var(--green)}
+.sig canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.sig::after{content:"";position:absolute;left:7%;right:7%;bottom:24%;border-bottom:1px solid #cfd5d2;pointer-events:none}
+.sighint{position:absolute;left:7%;bottom:6%;font-size:13px;color:#8a908d;pointer-events:none}
+.sig.has .sighint{display:none}
+.sigclr{position:absolute;top:6px;right:6px;border:0;background:var(--tint);color:var(--soft);font-size:13px;font-weight:600;padding:6px 12px;border-radius:9999px;min-height:32px}
+.sigclr:hover{background:var(--mint);color:var(--deep)}
+.sigview{display:block;width:100%;height:auto;max-height:76px;color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -118,6 +127,8 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
       <label class="l" for="nyckel">Vilken nyckel</label>
       <input id="nyckel" class="txt" list="keys" maxlength="50" placeholder="t.ex. Förrådet" enterkeyhint="done">
       <datalist id="keys"></datalist>
+      <span class="l">Signatur</span>
+      <div class="sig" id="sigUtBox"><canvas id="sigUt" aria-label="Signera med fingret eller musen"></canvas><span class="sighint">Signera med fingret här</span><button type="button" class="sigclr" data-for="ut">Rensa</button></div>
       <p id="msg" class="msg" role="status"></p>
       <button class="btn">Sätt upp kvittot</button>
     </form>
@@ -143,6 +154,8 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
 .who{font-weight:600}
 .late{display:inline-block;margin:0 0 12px;background:var(--rosebg);color:var(--rose);font-size:13px;font-weight:600;padding:3px 12px;border-radius:9999px 9999px 0 9999px}
 .card .btn{width:100%;min-height:46px}
+.csig{border-top:1px solid #eceeed;margin:-4px 0 12px;padding-top:6px}
+.csig small{display:block;font-size:12px;color:var(--soft)}
 .empty{grid-column:1/-1;border:2px dashed #cfd3cc;border-radius:24px 24px 0 24px;padding:44px 20px;text-align:center;color:var(--soft);font-size:17px;margin:0}
 mark{background:#fff2a8;color:inherit;border-radius:3px;padding:0 1px}
 </style>
@@ -164,6 +177,8 @@ th{text-align:left;font-weight:600;font-size:14px;color:var(--soft);border-botto
 td{border-bottom:1px solid #eceeed;padding:10px 8px;vertical-align:top}
 td.t{white-space:nowrap}
 .out{color:var(--rose);font-weight:600}
+.vis{border:0;background:var(--mint);color:var(--deep);font-weight:600;font-size:13px;padding:4px 14px;border-radius:9999px 9999px 0 9999px;min-height:32px}
+.vis:hover{background:#cdeae5}
 .more{margin-top:14px}
 .foot{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:var(--soft);margin:18px 0 0}
 .foot a,.foot button{color:inherit;background:none;border:0;padding:8px 0;text-decoration:underline}
@@ -181,7 +196,7 @@ td.t{white-space:nowrap}
     <p id="hmeta" class="hmeta"></p>
     <div class="scroll">
       <table class="stack">
-        <thead><tr><th>Nyckel</th><th>Namn</th><th>Företag</th><th>Tagen</th><th>Tillbaka</th></tr></thead>
+        <thead><tr><th>Nyckel</th><th>Namn</th><th>Företag</th><th>Tagen</th><th>Tillbaka</th><th>Kvitto</th></tr></thead>
         <tbody id="hb"></tbody>
       </table>
     </div>
@@ -220,9 +235,9 @@ body.skyltlage .skylt{display:block}
   <article class="sign">
     <p class="kick hand">Lånar du en nyckel?</p>
     <h2>Nyckelkvitton</h2>
-    <p class="big">Scanna koden och skriv ditt namn, företag och vilken nyckel du tar.</p>
+    <p class="big">Scanna koden, fyll i namn, företag och nyckel och signera.</p>
     <div id="qr" class="qr"></div>
-    <p class="big">Lämnar du tillbaka? Scanna och tryck på <b>Lämna tillbaka</b>.</p>
+    <p class="big">Lämnar du tillbaka? Scanna, tryck på <b>Lämna tillbaka</b> och signera.</p>
     <p id="adr" class="adr"></p>
   </article>
 </section>
@@ -231,6 +246,37 @@ body.skyltlage .skylt{display:block}
 .toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;background:var(--deep);color:#fff;padding:8px 8px 8px 20px;border-radius:9999px 9999px 0 9999px;display:flex;gap:14px;align-items:center;box-shadow:0 10px 26px rgba(0,40,30,.35);width:max-content;max-width:calc(100% - 32px);min-height:60px;z-index:5}
 .toast button{background:#fff;color:var(--deep);border:0;border-radius:9999px 9999px 0 9999px;padding:0 18px;min-height:44px;font-weight:600;flex:none}
 </style>
+<style>
+dialog{border:0;border-radius:24px 24px 0 24px;padding:24px;width:min(520px,calc(100% - 24px));max-height:calc(100% - 24px);background:var(--card);color:var(--ink);box-shadow:0 20px 50px -10px rgba(0,40,30,.4)}
+dialog::backdrop{background:rgba(0,40,30,.5)}
+dialog h2{font-size:26px;line-height:1.15;margin:0 0 4px;color:var(--deep);overflow-wrap:anywhere}
+dialog .kick{color:var(--green);font-size:22px}
+dialog .l{margin-top:16px}
+.dbtns{display:flex;gap:10px;margin-top:18px}
+.dbtns .btn{flex:1}
+.vrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:15px;margin:10px 0 0}
+.vrow dt{color:var(--soft)}.vrow dd{margin:0;overflow-wrap:anywhere}
+.vsig{border:1px solid var(--line);border-radius:14px;padding:6px 10px;margin-top:6px;background:#fff}
+.vnone{color:var(--soft);font-size:14px;margin:6px 0 0}
+</style>
+<dialog id="dlg" aria-labelledby="dkey">
+  <form id="dform" method="dialog">
+    <p class="kick hand">Lämna tillbaka</p>
+    <h2 id="dkey"></h2>
+    <p id="dwho" class="lead"></p>
+    <span class="l">Signera att nyckeln är tillbaka</span>
+    <div class="sig" id="sigInBox"><canvas id="sigIn" aria-label="Signera med fingret eller musen"></canvas><span class="sighint">Signera med fingret här</span><button type="button" class="sigclr" data-for="in">Rensa</button></div>
+    <p id="dmsg" class="msg" role="status"></p>
+    <div class="dbtns"><button type="button" class="btn ghost" id="dno">Avbryt</button><button class="btn" id="dyes">Bekräfta</button></div>
+  </form>
+</dialog>
+<dialog id="vdlg" aria-labelledby="vkey">
+  <p class="kick hand">Kvitto</p>
+  <h2 id="vkey"></h2>
+  <div id="vbody"></div>
+  <div class="dbtns"><button type="button" class="btn ghost" id="vclose">Stäng</button></div>
+</dialog>
+
 <div id="toast" class="toast" role="status" hidden><span id="tt"></span><button type="button" id="undo">Ångra</button></div>
 
 <script>
@@ -296,6 +342,57 @@ function hl(text, w) {
 }
 function status(text) { $('#warn').textContent = text || ''; $('#warn').hidden = !text; }
 
+// ---- Signatur ----
+const SW = 600, SH = 240;
+const sigSvg = p => p ? `<svg class="sigview" viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Signatur"><path d="${esc(p)}" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>` : '';
+function pad(canvas) {
+  const box = canvas.parentElement, ctx = canvas.getContext('2d');
+  let strokes = [], cur = null;
+  const pt = e => {
+    const r = canvas.getBoundingClientRect();
+    return [Math.min(SW, Math.max(0, Math.round((e.clientX - r.left) / r.width * SW))),
+            Math.min(SH, Math.max(0, Math.round((e.clientY - r.top) / r.height * SH)))];
+  };
+  function draw() {
+    ctx.setTransform(canvas.width / SW, 0, 0, canvas.height / SH, 0, 0);
+    ctx.clearRect(0, 0, SW, SH);
+    ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1d1f1f';
+    for (const s of strokes) {
+      ctx.beginPath(); ctx.moveTo(s[0][0], s[0][1]);
+      if (s.length === 1) ctx.lineTo(s[0][0] + 0.1, s[0][1]);
+      for (let i = 1; i < s.length; i++) ctx.lineTo(s[i][0], s[i][1]);
+      ctx.stroke();
+    }
+    box.classList.toggle('has', strokes.length > 0);
+  }
+  function size() {
+    const r = canvas.getBoundingClientRect(), d = devicePixelRatio || 1;
+    if (!r.width) return;
+    canvas.width = Math.round(r.width * d); canvas.height = Math.round(r.height * d);
+    draw();
+  }
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); cur = [pt(e)]; strokes.push(cur); draw(); });
+  canvas.addEventListener('pointermove', e => {
+    if (!cur) return;
+    const p = pt(e), l = cur[cur.length - 1];
+    if (Math.hypot(p[0] - l[0], p[1] - l[1]) >= 3) { cur.push(p); draw(); }
+  });
+  for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { cur = null; });
+  const ro = new ResizeObserver(size); ro.observe(canvas);
+  return {
+    clear() { strokes = []; draw(); },
+    empty: () => strokes.length === 0,
+    path() {
+      return strokes.map(s => {
+        const pts = s.length === 1 ? [s[0], s[0]] : s;
+        return 'M ' + pts[0][0] + ' ' + pts[0][1] + pts.slice(1).map(p => ' L ' + p[0] + ' ' + p[1]).join('');
+      }).join(' ');
+    }
+  };
+}
+const pads = {ut: pad($('#sigUt')), in: pad($('#sigIn'))};
+for (const b of document.querySelectorAll('.sigclr')) b.addEventListener('click', () => pads[b.dataset.for].clear());
+
 // ---- Server ----
 async function rpc(fn, args) {
   const headers = {'Content-Type': 'application/json', apikey: KEY};
@@ -332,6 +429,7 @@ function card(r, w) {
     ${r.foretag ? `<dt>Företag</dt><dd>${hl(r.foretag, w)}</dd>` : ''}
     <dt>Tagen</dt><dd>${when(t)}</dd>
     <dt>Ute i</dt><dd class="ago" data-t="${t}">${ago(t)}</dd></dl>
+    ${r.signatur_ut ? `<div class="csig"><small>Signatur</small>${sigSvg(r.signatur_ut)}</div>` : ''}
     <button type="button" class="btn ghost back" data-id="${esc(r.id)}">Lämna tillbaka</button>
   </article>`;
 }
@@ -370,8 +468,9 @@ function renderHist() {
     <td data-l="Nyckel">${hl(r.nyckel, w)}</td><td data-l="Namn">${hl(r.namn, w)}</td>
     <td data-l="Företag">${hl(r.foretag || '', w)}</td>
     <td data-l="Tagen" class="t">${when(Date.parse(r.tagen_at))}</td>
-    <td data-l="Tillbaka" class="t">${r.tillbaka_at ? when(Date.parse(r.tillbaka_at)) : '<span class="out">Ute nu</span>'}</td></tr>`).join('')
-    : `<tr><td colspan="5">${hits ? 'Inga träffar.' : loaded ? 'Inga nycklar har lånats ut än.' : '–'}</td></tr>`;
+    <td data-l="Tillbaka" class="t">${r.tillbaka_at ? when(Date.parse(r.tillbaka_at)) : '<span class="out">Ute nu</span>'}</td>
+    <td data-l="Kvitto"><button type="button" class="vis" data-id="${esc(r.id)}">Visa</button></td></tr>`).join('')
+    : `<tr><td colspan="6">${hits ? 'Inga träffar.' : loaded ? 'Inga nycklar har lånats ut än.' : '–'}</td></tr>`;
   $('#more').hidden = rows.length <= hShown;
 }
 async function searchHist() {
@@ -437,9 +536,12 @@ $('#f').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('#namn').value.trim(), co = $('#foretag').value.trim(), key = $('#nyckel').value.trim(), msg = $('#msg'), b = $('#f .btn');
   if (!name || !key) { msg.textContent = 'Fyll i både ditt namn och vilken nyckel.'; (name ? $('#nyckel') : $('#namn')).focus(); return; }
+  if (pads.ut.empty()) { msg.textContent = 'Signera kvittot innan du sätter upp det.'; return; }
+  const sig = pads.ut.path();
+  if (sig.length > 38000) { msg.textContent = 'Signaturen blev för lång. Tryck Rensa och signera lite kortare.'; return; }
   b.disabled = true; b.textContent = 'Sätter upp…';
   try {
-    const r = await rpc('ta_nyckel', {p_kod: kod, p_namn: name, p_nyckel: key, p_foretag: co || null, p_tvinga: dup === key.toLowerCase()});
+    const r = await rpc('ta_nyckel', {p_kod: kod, p_namn: name, p_nyckel: key, p_foretag: co || null, p_tvinga: dup === key.toLowerCase(), p_signatur: sig});
     if (r.status === 'upptagen') {
       dup = key.toLowerCase();
       msg.textContent = `${r.nyckel} står redan som utlånad till ${r.namn}${r.foretag ? ' (' + r.foretag + ')' : ''}. Tryck igen om du ändå vill sätta upp kvittot.`;
@@ -448,7 +550,7 @@ $('#f').addEventListener('submit', async e => {
     dup = null; msg.textContent = ''; lastNew = r.id;
     if ($('#minns').checked) { ls.set('nk.namn', name); ls.set('nk.foretag', co || null); }
     else { $('#namn').value = ''; $('#foretag').value = ''; }
-    $('#nyckel').value = '';
+    $('#nyckel').value = ''; pads.ut.clear();
     toast(`Kvitto uppsatt: ${key}`, () => act('angra', {p_kod: kod, p_id: r.id, p_vad: 'tagen'}));
     await refresh();
   } catch (err) { fail(err); }
@@ -461,17 +563,57 @@ for (const id of ['namn', 'foretag']) $('#' + id).addEventListener('keydown', e 
 for (const id of ['#namn', '#nyckel', '#foretag']) $(id).addEventListener('input', () => { dup = null; $('#msg').textContent = ''; });
 
 // ---- Lämna tillbaka ----
-$('#cards').addEventListener('click', async e => {
+let retId = null;
+$('#cards').addEventListener('click', e => {
   const b = e.target.closest('.back');
   if (!b) return;
-  const id = b.dataset.id;
-  b.disabled = true; b.textContent = 'Tar ner…';
-  try {
-    const r = await rpc('lamna_tillbaka', {p_kod: kod, p_id: id});
-    if (r.status === 'ok') toast(`${r.nyckel} är tillbaka, kvittot är borttaget.`, () => act('angra', {p_kod: kod, p_id: id, p_vad: 'tillbaka'}));
-    await refresh();
-  } catch (err) { fail(err); b.disabled = false; b.textContent = 'Lämna tillbaka'; }
+  const r = (data.ute || []).find(x => x.id === b.dataset.id);
+  if (!r) return;
+  retId = r.id;
+  $('#dkey').textContent = r.nyckel;
+  $('#dwho').textContent = `Lånad av ${r.namn}${r.foretag ? ', ' + r.foretag : ''}, ${when(Date.parse(r.tagen_at))}.`;
+  $('#dmsg').textContent = '';
+  $('#dlg').showModal();
+  pads.in.clear();
 });
+$('#dno').addEventListener('click', () => $('#dlg').close());
+$('#dform').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (pads.in.empty()) { $('#dmsg').textContent = 'Signera för att bekräfta att nyckeln är tillbaka.'; return; }
+  const sig = pads.in.path(), id = retId, b = $('#dyes');
+  if (sig.length > 38000) { $('#dmsg').textContent = 'Signaturen blev för lång. Tryck Rensa och signera lite kortare.'; return; }
+  b.disabled = true; b.textContent = 'Sparar…';
+  try {
+    const r = await rpc('lamna_tillbaka', {p_kod: kod, p_id: id, p_signatur: sig});
+    $('#dlg').close();
+    if (r.status === 'ok') toast(`${r.nyckel} är tillbaka, kvittot är borttaget.`, () => act('angra', {p_kod: kod, p_id: id, p_vad: 'tillbaka'}));
+    else toast('Den nyckeln var redan tillbakalämnad.');
+    await refresh();
+  } catch (err) { $('#dlg').close(); fail(err); }
+  finally { b.disabled = false; b.textContent = 'Bekräfta'; }
+});
+
+// ---- Visa kvitto ur historiken ----
+$('#hb').addEventListener('click', async e => {
+  const b = e.target.closest('.vis');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await rpc('kvitto', {p_kod: kod, p_id: b.dataset.id});
+    if (!r) { toast('Kvittot finns inte längre.'); return; }
+    const sigBox = (label, p) => `<span class="l">${label}</span>` + (p ? `<div class="vsig">${sigSvg(p)}</div>` : '<p class="vnone">Ingen signatur</p>');
+    $('#vkey').textContent = r.nyckel;
+    $('#vbody').innerHTML = `<dl class="vrow"><dt>Lånad av</dt><dd>${esc(r.namn)}</dd>
+      ${r.foretag ? `<dt>Företag</dt><dd>${esc(r.foretag)}</dd>` : ''}
+      <dt>Tagen</dt><dd>${when(Date.parse(r.tagen_at))}</dd>
+      <dt>Tillbaka</dt><dd>${r.tillbaka_at ? when(Date.parse(r.tillbaka_at)) : '<span class="out">Ute nu</span>'}</dd></dl>
+      ${sigBox('Signatur när nyckeln togs', r.signatur_ut)}
+      ${r.tillbaka_at ? sigBox('Signatur vid återlämning', r.signatur_in) : ''}`;
+    $('#vdlg').showModal();
+  } catch (err) { fail(err); }
+  finally { b.disabled = false; }
+});
+$('#vclose').addEventListener('click', () => $('#vdlg').close());
 
 // ---- QR-skylt (#skylt) ----
 function loadQR() {

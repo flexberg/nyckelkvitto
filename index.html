@@ -102,6 +102,10 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
 .msg{margin:12px 0 0;font-size:14px;line-height:1.45;color:var(--rose)}
 .msg:empty{display:none}
 .pad .btn{width:100%;margin-top:18px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.quick button{border:1px solid var(--line);background:#fff;color:var(--deep);border-radius:9999px 9999px 0 9999px;padding:4px 12px;font-size:13px;font-weight:600;min-height:34px}
+.quick button:hover{background:var(--mint)}
+.late.soon{background:#fff4d6;color:#7a5200}
 .gdpr{font-size:13px;line-height:1.45;color:var(--soft);margin:12px 0 0}
 .gdpr a{color:var(--green);font-weight:600}
 @media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}.pad{position:relative;top:0}}
@@ -129,6 +133,9 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
       <label class="l" for="nyckel">Vilken nyckel</label>
       <input id="nyckel" class="txt" list="keys" maxlength="50" placeholder="t.ex. Förrådet" enterkeyhint="done">
       <datalist id="keys"></datalist>
+      <label class="l" for="ater">Lämnas tillbaka senast <small>(frivilligt)</small></label>
+      <div class="quick"><button type="button" data-q="idag">Idag 16:00</button><button type="button" data-q="imorgon">Imorgon 16:00</button><button type="button" data-q="vecka">Om en vecka</button></div>
+      <input id="ater" class="txt" type="datetime-local">
       <span class="l">Signatur</span>
       <div class="sig" id="sigUtBox"><canvas id="sigUt" aria-label="Signera med fingret eller musen"></canvas><span class="sighint">Signera med fingret här</span><button type="button" class="sigclr" data-for="ut">Rensa</button></div>
       <p id="msg" class="msg" role="status"></p>
@@ -223,7 +230,7 @@ td.t{white-space:nowrap}
     <dl>
       <dt>Ansvarig</dt><dd>Förbo AB är personuppgiftsansvarig.</dd>
       <dt>Frågor</dt><dd>Kontakta Maja Bergström på Förbo AB om du vill veta vad som sparats om dig, rätta något eller få uppgifterna raderade.</dd>
-      <dt>Vad sparas</dt><dd>Ditt namn, företag (om du fyller i det), vilken nyckel, när den togs och lämnades tillbaka, och dina ritade signaturer.</dd>
+      <dt>Vad sparas</dt><dd>Ditt namn, företag (om du fyller i det), vilken nyckel, när den togs, när den ska och när den faktiskt lämnades tillbaka, och dina ritade signaturer.</dd>
       <dt>Varför</dt><dd>För att Förbo AB ska kunna hålla koll på sina nycklar (berättigat intresse).</dd>
       <dt>Hur länge</dt><dd>90 dagar efter att nyckeln lämnats tillbaka. Därefter raderas uppgifterna automatiskt.</dd>
       <dt>Var</dt><dd>I en databas i Stockholm. Alla som har jobbkoden kan se vilka nycklar som är ute och historiken.</dd>
@@ -343,6 +350,8 @@ function when(t) {
   const hm = d.toLocaleTimeString('sv-SE', {hour: '2-digit', minute: '2-digit'});
   if (sameDay(d, now)) return 'idag ' + hm;
   if (sameDay(d, y)) return 'igår ' + hm;
+  const tm = new Date(now); tm.setDate(now.getDate() + 1);
+  if (sameDay(d, tm)) return 'imorgon ' + hm;
   return d.toLocaleDateString('sv-SE', {weekday: 'short', day: 'numeric', month: 'short'}) + ' ' + hm;
 }
 function ago(t) {
@@ -449,21 +458,25 @@ async function refresh() {
 
 // ---- Tavlan ----
 function card(r, w) {
-  const t = Date.parse(r.tagen_at);
+  const t = Date.parse(r.tagen_at), due = r.aterlamnas ? Date.parse(r.aterlamnas) : null, now = Date.now();
+  const chip = due ? (now > due ? '<p class="late">Försenad</p>' : due - now < 2 * H ? '<p class="late soon">Ska tillbaka snart</p>' : '')
+    : (now - t > 24 * H ? '<p class="late">Ute över ett dygn</p>' : '');
   return `<article class="card${r.id === lastNew ? ' new' : ''}">
     <div class="ch"><span class="ico">${KEY_ICON}</span><h3 class="key">${hl(r.nyckel, w)}</h3></div>
-    ${Date.now() - t > 24 * H ? '<p class="late">Ute över ett dygn</p>' : ''}
+    ${chip}
     <dl><dt>Lånad av</dt><dd class="who">${hl(r.namn, w)}</dd>
     ${r.foretag ? `<dt>Företag</dt><dd>${hl(r.foretag, w)}</dd>` : ''}
     <dt>Tagen</dt><dd>${when(t)}</dd>
-    <dt>Ute i</dt><dd class="ago" data-t="${t}">${ago(t)}</dd></dl>
+    <dt>Ute i</dt><dd class="ago" data-t="${t}">${ago(t)}</dd>
+    ${due ? `<dt>Tillbaka senast</dt><dd>${when(due)}</dd>` : ''}</dl>
     ${r.signatur_ut ? `<div class="csig"><small>Signatur</small>${sigSvg(r.signatur_ut)}</div>` : ''}
     <button type="button" class="btn ghost back" data-id="${esc(r.id)}">Lämna tillbaka</button>
   </article>`;
 }
 function renderCards() {
   const all = data.ute || [], w = words($('#q').value);
-  const o = w.length ? all.filter(r => matches(r, w)) : all;
+  const now = Date.now(), late = r => (r.aterlamnas && Date.parse(r.aterlamnas) < now) ? 1 : 0;
+  const o = (w.length ? all.filter(r => matches(r, w)) : [...all]).sort((a, b) => late(b) - late(a));
   $('#qmeta').textContent = w.length && loaded ? `Visar ${o.length} av ${all.length} utlånade` : '';
   let empty = '';
   if (!configured) empty = 'Sidan är inte kopplad till någon databas än.';
@@ -486,6 +499,12 @@ function render() {
 }
 
 // ---- Historik ----
+function backCell(r) {
+  const due = r.aterlamnas ? Date.parse(r.aterlamnas) : null;
+  if (!r.tillbaka_at) return `<span class="out">Ute nu${due && Date.now() > due ? ', försenad' : ''}</span>`;
+  const b = Date.parse(r.tillbaka_at);
+  return when(b) + (due && b > due ? ' <span class="out">(sen)</span>' : '');
+}
 function renderHist() {
   const w = words($('#hq').value);
   const rows = hits || data.historik || [];
@@ -496,7 +515,7 @@ function renderHist() {
     <td data-l="Nyckel">${hl(r.nyckel, w)}</td><td data-l="Namn">${hl(r.namn, w)}</td>
     <td data-l="Företag">${hl(r.foretag || '', w)}</td>
     <td data-l="Tagen" class="t">${when(Date.parse(r.tagen_at))}</td>
-    <td data-l="Tillbaka" class="t">${r.tillbaka_at ? when(Date.parse(r.tillbaka_at)) : '<span class="out">Ute nu</span>'}</td>
+    <td data-l="Tillbaka" class="t">${backCell(r)}</td>
     <td data-l="Kvitto"><button type="button" class="vis" data-id="${esc(r.id)}">Visa</button></td></tr>`).join('')
     : `<tr><td colspan="6">${hits ? 'Inga träffar.' : loaded ? 'Inga nycklar har lånats ut än.' : '–'}</td></tr>`;
   $('#more').hidden = rows.length <= hShown;
@@ -564,12 +583,19 @@ $('#f').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('#namn').value.trim(), co = $('#foretag').value.trim(), key = $('#nyckel').value.trim(), msg = $('#msg'), b = $('#f .btn');
   if (!name || !key) { msg.textContent = 'Fyll i både ditt namn och vilken nyckel.'; (name ? $('#nyckel') : $('#namn')).focus(); return; }
+  let due = null;
+  if ($('#ater').value) {
+    const d = new Date($('#ater').value);
+    if (isNaN(d)) { msg.textContent = 'Kolla datumet för när nyckeln ska tillbaka.'; return; }
+    if (d.getTime() < Date.now() - 5 * 60000) { msg.textContent = 'Tiden för återlämning har redan passerat. Välj en senare tid.'; return; }
+    due = d.toISOString();
+  }
   if (pads.ut.empty()) { msg.textContent = 'Signera kvittot innan du sätter upp det.'; return; }
   const sig = pads.ut.path();
   if (sig.length > 38000) { msg.textContent = 'Signaturen blev för lång. Tryck Rensa och signera lite kortare.'; return; }
   b.disabled = true; b.textContent = 'Sätter upp…';
   try {
-    const r = await rpc('ta_nyckel', {p_kod: kod, p_namn: name, p_nyckel: key, p_foretag: co || null, p_tvinga: dup === key.toLowerCase(), p_signatur: sig});
+    const r = await rpc('ta_nyckel', {p_kod: kod, p_namn: name, p_nyckel: key, p_foretag: co || null, p_tvinga: dup === key.toLowerCase(), p_signatur: sig, p_aterlamnas: due});
     if (r.status === 'upptagen') {
       dup = key.toLowerCase();
       msg.textContent = `${r.nyckel} står redan som utlånad till ${r.namn}${r.foretag ? ' (' + r.foretag + ')' : ''}. Tryck igen om du ändå vill sätta upp kvittot.`;
@@ -578,11 +604,20 @@ $('#f').addEventListener('submit', async e => {
     dup = null; msg.textContent = ''; lastNew = r.id;
     if ($('#minns').checked) { ls.set('nk.namn', name); ls.set('nk.foretag', co || null); }
     else { $('#namn').value = ''; $('#foretag').value = ''; }
-    $('#nyckel').value = ''; pads.ut.clear();
+    $('#nyckel').value = ''; $('#ater').value = ''; pads.ut.clear();
     toast(`Kvitto uppsatt: ${key}`, () => act('angra', {p_kod: kod, p_id: r.id, p_vad: 'tagen'}));
     await refresh();
   } catch (err) { fail(err); }
   finally { b.disabled = false; b.textContent = 'Sätt upp kvittot'; }
+});
+const localVal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+for (const b of document.querySelectorAll('.quick button')) b.addEventListener('click', () => {
+  const d = new Date();
+  if (b.dataset.q === 'idag') d.setHours(16, 0, 0, 0);
+  if (b.dataset.q === 'imorgon') { d.setDate(d.getDate() + 1); d.setHours(16, 0, 0, 0); }
+  if (b.dataset.q === 'vecka') { d.setDate(d.getDate() + 7); d.setHours(16, 0, 0, 0); }
+  if (d.getTime() < Date.now()) { $('#msg').textContent = 'Klockan har redan passerat 16:00. Välj imorgon eller en egen tid.'; return; }
+  $('#ater').value = localVal(d); $('#msg').textContent = '';
 });
 const next = {namn: '#foretag', foretag: '#nyckel'};
 for (const id of ['namn', 'foretag']) $('#' + id).addEventListener('keydown', e => {
@@ -634,6 +669,7 @@ $('#hb').addEventListener('click', async e => {
     $('#vbody').innerHTML = `<dl class="vrow"><dt>Lånad av</dt><dd>${esc(r.namn)}</dd>
       ${r.foretag ? `<dt>Företag</dt><dd>${esc(r.foretag)}</dd>` : ''}
       <dt>Tagen</dt><dd>${when(Date.parse(r.tagen_at))}</dd>
+      ${r.aterlamnas ? `<dt>Tillbaka senast</dt><dd>${when(Date.parse(r.aterlamnas))}</dd>` : ''}
       <dt>Tillbaka</dt><dd>${r.tillbaka_at ? when(Date.parse(r.tillbaka_at)) : '<span class="out">Ute nu</span>'}</dd></dl>
       ${sigBox('Signatur när nyckeln togs', r.signatur_ut)}
       ${r.tillbaka_at ? sigBox('Signatur vid återlämning', r.signatur_in) : ''}`;

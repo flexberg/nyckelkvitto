@@ -106,6 +106,9 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
 .quick button{border:1px solid var(--line);background:#fff;color:var(--deep);border-radius:9999px 9999px 0 9999px;padding:4px 12px;font-size:13px;font-weight:600;min-height:34px}
 .quick button:hover{background:var(--mint)}
 .late.soon{background:#fff4d6;color:#7a5200}
+.terms{display:flex;gap:12px;align-items:flex-start;margin-top:16px;padding:12px 14px;background:var(--tint);border:1px solid var(--line);border-radius:14px 14px 0 14px;font-size:14px;line-height:1.45;color:#2e302f;cursor:pointer}
+.terms input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--green);flex:none}
+.terms.miss{border-color:var(--rose);background:var(--rosebg)}
 .gdpr{font-size:13px;line-height:1.45;color:var(--soft);margin:12px 0 0}
 .gdpr a{color:var(--green);font-weight:600}
 @media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}.pad{position:relative;top:0}}
@@ -138,6 +141,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:n
       <input id="ater" class="txt" type="datetime-local">
       <span class="l">Signatur</span>
       <div class="sig" id="sigUtBox"><canvas id="sigUt" aria-label="Signera med fingret eller musen"></canvas><span class="sighint">Signera med fingret här</span><button type="button" class="sigclr" data-for="ut">Rensa</button></div>
+      <label class="terms" for="villkor"><input type="checkbox" id="villkor"><span id="villkorText">Jag bekräftar genom min underskrift att jag har tagit emot ovan angiven nyckel från Förbo AB och ansvarar för att den lämnas tillbaka senast vid angiven tidpunkt, eller när den inte längre behövs om ingen tid angetts. Jag förbinder mig att omedelbart meddela Förbo AB om nyckeln kommer bort.</span></label>
       <p id="msg" class="msg" role="status"></p>
       <button class="btn">Sätt upp kvittot</button>
       <p class="gdpr">Förbo AB sparar dina uppgifter för nyckelkontroll i 90 dagar efter återlämning. <a href="#integritet">Om dina uppgifter</a></p>
@@ -444,6 +448,7 @@ async function rpc(fn, args) {
   return d;
 }
 function fail(e) {
+  if (e.msg === 'villkor_saknas') { status('Sidan har uppdaterats. Ladda om sidan och försök igen.'); return; }
   if (e.msg === 'fel_kod') { kod = null; ls.set('nk.kod', null); showGate('Jobbkoden har bytts. Skriv in den nya.'); return; }
   status(e.net ? 'Får ingen kontakt med servern. Försöker igen strax.' : 'Något gick fel: ' + e.message);
 }
@@ -573,6 +578,7 @@ $('#gate').addEventListener('submit', async e => {
 $('#logout').addEventListener('click', () => { kod = null; ls.set('nk.kod', null); showGate(''); });
 
 // ---- Ta en nyckel ----
+$('#villkor').addEventListener('change', () => { $('.terms').classList.remove('miss'); $('#msg').textContent = ''; });
 $('#minns').checked = ls.get('nk.minns') !== '0';
 if ($('#minns').checked) { $('#namn').value = ls.get('nk.namn') || ''; $('#foretag').value = ls.get('nk.foretag') || ''; }
 $('#minns').addEventListener('change', e => {
@@ -591,11 +597,12 @@ $('#f').addEventListener('submit', async e => {
     due = d.toISOString();
   }
   if (pads.ut.empty()) { msg.textContent = 'Signera kvittot innan du sätter upp det.'; return; }
+  if (!$('#villkor').checked) { msg.textContent = 'Kryssa i rutan för att bekräfta att du tar ansvar för nyckeln.'; $('.terms').classList.add('miss'); return; }
   const sig = pads.ut.path();
   if (sig.length > 38000) { msg.textContent = 'Signaturen blev för lång. Tryck Rensa och signera lite kortare.'; return; }
   b.disabled = true; b.textContent = 'Sätter upp…';
   try {
-    const r = await rpc('ta_nyckel', {p_kod: kod, p_namn: name, p_nyckel: key, p_foretag: co || null, p_tvinga: dup === key.toLowerCase(), p_signatur: sig, p_aterlamnas: due});
+    const r = await rpc('ta_nyckel', {p_kod: kod, p_namn: name, p_nyckel: key, p_foretag: co || null, p_tvinga: dup === key.toLowerCase(), p_signatur: sig, p_aterlamnas: due, p_villkor: $('#villkorText').textContent.trim()});
     if (r.status === 'upptagen') {
       dup = key.toLowerCase();
       msg.textContent = `${r.nyckel} står redan som utlånad till ${r.namn}${r.foretag ? ' (' + r.foretag + ')' : ''}. Tryck igen om du ändå vill sätta upp kvittot.`;
@@ -604,7 +611,7 @@ $('#f').addEventListener('submit', async e => {
     dup = null; msg.textContent = ''; lastNew = r.id;
     if ($('#minns').checked) { ls.set('nk.namn', name); ls.set('nk.foretag', co || null); }
     else { $('#namn').value = ''; $('#foretag').value = ''; }
-    $('#nyckel').value = ''; $('#ater').value = ''; pads.ut.clear();
+    $('#nyckel').value = ''; $('#ater').value = ''; $('#villkor').checked = false; pads.ut.clear();
     toast(`Kvitto uppsatt: ${key}`, () => act('angra', {p_kod: kod, p_id: r.id, p_vad: 'tagen'}));
     await refresh();
   } catch (err) { fail(err); }
@@ -671,6 +678,7 @@ $('#hb').addEventListener('click', async e => {
       <dt>Tagen</dt><dd>${when(Date.parse(r.tagen_at))}</dd>
       ${r.aterlamnas ? `<dt>Tillbaka senast</dt><dd>${when(Date.parse(r.aterlamnas))}</dd>` : ''}
       <dt>Tillbaka</dt><dd>${r.tillbaka_at ? when(Date.parse(r.tillbaka_at)) : '<span class="out">Ute nu</span>'}</dd></dl>
+      ${r.villkor ? `<span class="l">Godkänd ansvarsförbindelse</span><p class="vnone" style="color:var(--ink)">${esc(r.villkor)}</p>` : ''}
       ${sigBox('Signatur när nyckeln togs', r.signatur_ut)}
       ${r.tillbaka_at ? sigBox('Signatur vid återlämning', r.signatur_in) : ''}`;
     $('#vdlg').showModal();
